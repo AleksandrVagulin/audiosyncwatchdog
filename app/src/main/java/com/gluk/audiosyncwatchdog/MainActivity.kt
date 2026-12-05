@@ -11,8 +11,6 @@ import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -22,9 +20,6 @@ class MainActivity : Activity() {
 
     private lateinit var statusText: TextView
     private lateinit var btnToggleService: Button
-    private lateinit var modeRadioGroup: RadioGroup
-    private lateinit var radioModeTimer: RadioButton
-    private lateinit var radioModeAutoStall: RadioButton
 
     private lateinit var editTrueHdMin: EditText
     private lateinit var editTrueHdStep: EditText
@@ -32,7 +27,6 @@ class MainActivity : Activity() {
     private lateinit var editDtsXStep: EditText
     private lateinit var editDtsHdMin: EditText
     private lateinit var editDtsHdStep: EditText
-    private lateinit var editAutoStep: EditText
 
     private val permissionListener = Shizuku.OnRequestPermissionResultListener { _, _ ->
         updateStatus()
@@ -67,54 +61,6 @@ class MainActivity : Activity() {
         layout.addView(statusText)
         layout.addView(btnToggleService)
 
-        // Переключатель режимов работы
-        val modeTitle = TextView(this).apply {
-            text = "\nРежим срабатывания:"
-            textSize = 17f
-            setPadding(0, 12, 0, 8)
-        }
-        layout.addView(modeTitle)
-
-        radioModeTimer = RadioButton(this).apply {
-            id = 101
-            text = "Режим 1: По заданным интервалам (превентивный, нужен Shizuku)"
-            textSize = 15f
-        }
-
-        radioModeAutoStall = RadioButton(this).apply {
-            id = 102
-            text = "Режим 2: Автомат при затыке буфера (STATE_BUFFERING, без Shizuku)"
-            textSize = 15f
-        }
-
-        modeRadioGroup = RadioGroup(this).apply {
-            orientation = RadioGroup.VERTICAL
-            addView(radioModeTimer)
-            addView(radioModeAutoStall)
-
-            val savedMode = prefs.getInt(AudioWatchdogService.KEY_WORK_MODE, AudioWatchdogService.MODE_TIMER)
-            check(if (savedMode == AudioWatchdogService.MODE_AUTO_STALL) 102 else 101)
-
-            setOnCheckedChangeListener { _, checkedId ->
-                val selectedMode = if (checkedId == 102) {
-                    AudioWatchdogService.MODE_AUTO_STALL
-                } else {
-                    AudioWatchdogService.MODE_TIMER
-                }
-                prefs.edit().putInt(AudioWatchdogService.KEY_WORK_MODE, selectedMode).apply()
-                updateStatus()
-            }
-        }
-        layout.addView(modeRadioGroup)
-
-        // Настройки Режима 1
-        val timerHeader = TextView(this).apply {
-            text = "\nНастройки Режима 1 (По таймеру):"
-            textSize = 16f
-            setPadding(0, 12, 0, 4)
-        }
-        layout.addView(timerHeader)
-
         editTrueHdMin = createNumberInput(prefs.getInt(AudioWatchdogService.KEY_TRUEHD_MIN, AudioWatchdogService.DEFAULT_TRUEHD_MIN).toString())
         editTrueHdStep = createNumberInput(prefs.getLong(AudioWatchdogService.KEY_TRUEHD_STEP, AudioWatchdogService.DEFAULT_TRUEHD_STEP).toString())
         layout.addView(createRuleRow("Dolby TrueHD:", editTrueHdMin, editTrueHdStep))
@@ -127,28 +73,8 @@ class MainActivity : Activity() {
         editDtsHdStep = createNumberInput(prefs.getLong(AudioWatchdogService.KEY_DTSHD_STEP, AudioWatchdogService.DEFAULT_DTSHD_STEP).toString())
         layout.addView(createRuleRow("DTS-HD MA:", editDtsHdMin, editDtsHdStep))
 
-        // Настройки Режима 2
-        val autoHeader = TextView(this).apply {
-            text = "\nНастройки Режима 2 (Автомат при затыке буфера):"
-            textSize = 16f
-            setPadding(0, 12, 0, 4)
-        }
-        layout.addView(autoHeader)
-
-        editAutoStep = createNumberInput(prefs.getLong(AudioWatchdogService.KEY_AUTO_STEP, AudioWatchdogService.DEFAULT_AUTO_STEP).toString())
-        val autoRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 8, 0, 16)
-            addView(TextView(this@MainActivity).apply {
-                text = "Шаг отката при зависании (мс): "
-                textSize = 16f
-            })
-            addView(editAutoStep)
-        }
-        layout.addView(autoRow)
-
         val btnSave = Button(this).apply {
-            text = "Сохранить настройки"
+            text = "Сохранить интервалы и шаги"
             textSize = 16f
             setOnClickListener {
                 val thMin = editTrueHdMin.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: AudioWatchdogService.DEFAULT_TRUEHD_MIN
@@ -160,8 +86,6 @@ class MainActivity : Activity() {
                 val dhMin = editDtsHdMin.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: AudioWatchdogService.DEFAULT_DTSHD_MIN
                 val dhStep = editDtsHdStep.text.toString().toLongOrNull()?.coerceAtLeast(10L) ?: AudioWatchdogService.DEFAULT_DTSHD_STEP
 
-                val autoStep = editAutoStep.text.toString().toLongOrNull()?.coerceAtLeast(10L) ?: AudioWatchdogService.DEFAULT_AUTO_STEP
-
                 prefs.edit()
                     .putInt(AudioWatchdogService.KEY_TRUEHD_MIN, thMin)
                     .putLong(AudioWatchdogService.KEY_TRUEHD_STEP, thStep)
@@ -169,7 +93,6 @@ class MainActivity : Activity() {
                     .putLong(AudioWatchdogService.KEY_DTSX_STEP, dxStep)
                     .putInt(AudioWatchdogService.KEY_DTSHD_MIN, dhMin)
                     .putLong(AudioWatchdogService.KEY_DTSHD_STEP, dhStep)
-                    .putLong(AudioWatchdogService.KEY_AUTO_STEP, autoStep)
                     .apply()
 
                 Toast.makeText(this@MainActivity, "Настройки сохранены!", Toast.LENGTH_SHORT).show()
@@ -178,7 +101,7 @@ class MainActivity : Activity() {
         }
 
         val btnShizuku = Button(this).apply {
-            text = "Запросить доступ Shizuku (для Режима 1)"
+            text = "Запросить доступ Shizuku"
             setOnClickListener {
                 if (Shizuku.pingBinder() && Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
                     Shizuku.requestPermission(1001)
@@ -217,7 +140,7 @@ class MainActivity : Activity() {
     private fun createRuleRow(label: String, minInput: EditText, stepInput: EditText): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 8, 0, 8)
+            setPadding(0, 12, 0, 12)
 
             val title = TextView(this@MainActivity).apply {
                 text = "$label  Интервал (мин): "
@@ -238,7 +161,6 @@ class MainActivity : Activity() {
     private fun updateStatus() {
         val prefs = getSharedPreferences(AudioWatchdogService.PREFS_NAME, Context.MODE_PRIVATE)
         val isEnabled = prefs.getBoolean(AudioWatchdogService.KEY_SERVICE_ENABLED, true)
-        val mode = prefs.getInt(AudioWatchdogService.KEY_WORK_MODE, AudioWatchdogService.MODE_TIMER)
 
         val shizukuRunning = Shizuku.pingBinder()
         val hasPerm = shizukuRunning && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
@@ -251,23 +173,9 @@ class MainActivity : Activity() {
             btnToggleService.setTextColor(Color.parseColor("#C62828"))
         }
 
-        val modeLabel = if (mode == AudioWatchdogService.MODE_AUTO_STALL) {
-            "Автомат (по затыку буфера)"
-        } else {
-            "По таймеру"
-        }
-
-        val shizukuStatus = if (mode == AudioWatchdogService.MODE_AUTO_STALL) {
-            "Не требуется"
-        } else if (shizukuRunning && hasPerm) {
-            "ОК"
-        } else {
-            "ТРЕБУЕТ ЗАПУСКА/ПРАВ"
-        }
-
-        statusText.text = "AudioSync Watchdog (Arloes)\n" +
-                "• Сервис: ${if (isEnabled) "АКТИВЕН" else "НА ПАУЗЕ"}  |  Режим: $modeLabel\n" +
-                "• Shizuku: $shizukuStatus"
+        statusText.text = "AudioSync Watchdog (Только Arloes)\n" +
+                "• Состояние: ${if (isEnabled) "АКТИВЕН" else "НА ПАУЗЕ"}  |  " +
+                "Shizuku: ${if (shizukuRunning && hasPerm) "ОК" else "ТРЕБУЕТ ЗАПУСКА/ПРАВ"}"
     }
 
     override fun onDestroy() {
